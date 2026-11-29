@@ -65,15 +65,19 @@ function renderCalcPage(){
 
         <div class="card section">
           <h2>🔁 Change my average</h2>
-          <p class="lead">See what happens if you buy more.</p>
+          <p class="lead">Two ways to plan buying more. Use whichever question you have.</p>
+          <div style="font-weight:700;margin:4px 0 8px">A · "If I spend this much, what will my average be?"</div>
           <div class="grid g2" style="gap:10px">
             <div class="field"><label class="f">If I buy more at ($)</label><input class="input" id="wPrice" inputmode="decimal" oninput="computeCalc()"></div>
             <div class="field"><label class="f">Spending ($)</label><div class="amt"><input class="input" id="wAmt" inputmode="decimal" placeholder="e.g. 500" oninput="computeCalc()"><button type="button" class="kBtn" onclick="addSuffix(this,'k')">K</button><button type="button" class="kBtn" onclick="addSuffix(this,'m')">M</button></div></div>
           </div>
           <div class="note" id="whatIf"></div>
-          <div class="grid g2" style="gap:10px;margin-top:14px">
+          <div style="font-weight:700;margin:18px 0 4px">B · "I want this average — how much more must I buy?"</div>
+          <p class="sub" style="margin:0 0 10px;font-size:13px">The answer depends on the price you buy at: the lower the price, the less money you need. So tell us the price you can buy at — or tap 📡 for today's price.</p>
+          <div class="grid g2" style="gap:10px">
             <div class="field"><label class="f">I want my average to be ($)</label><input class="input" id="tAvg" inputmode="decimal" oninput="computeCalc()"></div>
-            <div class="field"><label class="f">Buying at ($)</label><input class="input" id="tPrice" inputmode="decimal" oninput="computeCalc()"></div>
+            <div class="field"><label class="f">I can buy at ($)</label><div class="amt"><input class="input" id="tPrice" inputmode="decimal" placeholder="Today's price" oninput="computeCalc()">
+              <button class="btn ghost" style="padding:0 12px" title="Use today's price" onclick="useLiveForTarget()">📡</button></div></div>
           </div>
           <div class="note" id="targetAvg"></div>
         </div>
@@ -243,18 +247,38 @@ function computeCalc(){
     wi.innerHTML = `New average: <b class="${ch <= 0 ? 'up' : 'down'}">${fmtPrice(nAvg)}</b> (was ${fmtPrice(P.avg)}, ${fmtPct(ch)}). You'd have ${fmtQty(nq)} coins and ${fmtUsd(ng*(1+P.f))} in total.`;
   } else wi.innerHTML = P.qty ? "Fill both boxes to see your new average." : "Add your buys first.";
 
-  // Reverse: target average
-  const ta = num(document.getElementById("tAvg").value), tp = num(document.getElementById("tPrice").value), tg = document.getElementById("targetAvg");
-  if(P.qty && ta > 0 && tp > 0){
+  // Reverse: target average → how much more to buy
+  const ta = num(document.getElementById("tAvg").value), tg = document.getElementById("targetAvg");
+  const mkt = calc.coin ? marketData.filter(m => (m.symbol||"").toUpperCase() === calc.coin).sort((a,b) => b.market_cap - a.market_cap)[0] : null;
+  const tpTyped = num(document.getElementById("tPrice").value), tp = tpTyped || calc.live || (mkt ? mkt.current_price : 0);
+  const need = price => (P.gross - ta*P.qty)/(ta - price);
+  if(!P.qty) tg.innerHTML = "Add your buys first.";
+  else if(!ta) tg.innerHTML = `Type the average you want. Right now it is <b>${fmtPrice(P.avg)}</b>.`;
+  else if(!tp) tg.innerHTML = "Now enter the price you can buy at, or tap 📡 to use today's price.";
+  else {
     const lower = ta < P.avg;
-    if(ta === P.avg || (lower && tp >= ta) || (!lower && tp <= ta)){
-      tg.innerHTML = `<span class="warnc">Not possible: to bring your average ${lower ? "down" : "up"} to ${fmtPrice(ta)}, you must buy ${lower ? "below" : "above"} ${fmtPrice(ta)}.</span>`;
+    if(Math.abs(ta - P.avg) < 1e-12) tg.innerHTML = "That is already your average.";
+    else if((lower && tp >= ta) || (!lower && tp <= ta)){
+      tg.innerHTML = `<span class="warnc">Not possible at ${fmtPrice(tp)}. To bring your average ${lower ? "down" : "up"} to ${fmtPrice(ta)}, you must buy ${lower ? "<b>below</b>" : "<b>above</b>"} ${fmtPrice(ta)}.</span>`;
     } else {
-      const x = (P.gross - ta*P.qty)/(ta - tp);
-      tg.innerHTML = `Buy <b>${fmtQty(x)} coins</b> at ${fmtPrice(tp)} — that's <b>${fmtUsd(x*tp)}</b> more — to get an average of ${fmtPrice(ta)}.
-        ${lower ? `<br><span class="warnc">⚠️ Buying more of a falling coin only makes sense if it was your plan from the start.</span>` : ""}`;
+      const x = need(tp);
+      let html = `${tpTyped ? "" : `<div class="muted" style="font-size:12px">Using today's price ${fmtPrice(tp)}</div>`}
+        Buy <b>${fmtQty(x)} more coins</b> at ${fmtPrice(tp)} = <b class="up">${fmtUsd(x*tp)}</b> more money.<br>
+        Then your average becomes <b>${fmtPrice(ta)}</b> and you'll hold ${fmtQty(P.qty + x)} coins (${fmtUsd((P.gross + x*tp)*(1+P.f))} in total).`;
+      if(lower){
+        const rows = [1, 0.95, 0.9, 0.8].map(m => tp*m).filter(pr => pr < ta);
+        if(rows.length > 1) html += `<table class="t" style="margin-top:10px"><thead><tr><th>If you buy at</th><th>Coins</th><th>Money needed</th></tr></thead><tbody>
+          ${rows.map((pr, i) => { const q = need(pr); return `<tr><td>${fmtPrice(pr)}${i ? ` <span class="muted">(${fmtPct((pr/tp-1)*100, 0)})</span>` : ""}</td><td>${fmtQty(q)}</td><td><b>${fmtUsd(q*pr)}</b></td></tr>`; }).join("")}</tbody></table>
+          <div class="muted" style="font-size:12px;margin-top:6px">See how a lower buy price needs less money? That's why patient buyers wait for dips.</div>`;
+        html += `<div class="warnc" style="margin-top:8px">⚠️ Only buy more if the coin still passes your checklist. Adding money to a falling coin just to fix the average can make a loss bigger.</div>`;
+      }
+      tg.innerHTML = html;
     }
-  } else tg.innerHTML = P.qty ? "Fill both boxes to see how much more you'd need to buy." : "Add your buys first.";
+  }
+}
+async function useLiveForTarget(){
+  if(!calc.live) await fetchLivePrice();
+  if(calc.live){ document.getElementById("tPrice").value = String(+calc.live.toPrecision(6)); computeCalc(); }
 }
 
 // ---- Live price ----
