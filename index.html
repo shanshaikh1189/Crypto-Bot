@@ -22,8 +22,9 @@
     <nav class="nav" id="sideNav">
       <button data-page="home"><span class="ic">🏠</span>Home</button>
       <button data-page="coins"><span class="ic">🔎</span>Find Coins</button>
-      <button data-page="trades"><span class="ic">💼</span>My Trades</button>
+      <button data-page="holdings"><span class="ic">💰</span>My Coins</button>
       <button data-page="calc"><span class="ic">🧮</span>Calculator</button>
+      <button data-page="trades"><span class="ic">💼</span>Practice Trades</button>
       <button data-page="learn"><span class="ic">📘</span>Learn</button>
       <button data-page="settings"><span class="ic">⚙️</span>Settings</button>
     </nav>
@@ -54,6 +55,7 @@
 
     <section id="page-home"></section>
     <section id="page-coins" class="hidden"></section>
+    <section id="page-holdings" class="hidden"></section>
     <section id="page-trades" class="hidden"></section>
     <section id="page-calc" class="hidden"></section>
     <section id="page-learn" class="hidden"></section>
@@ -69,9 +71,9 @@
   <nav class="tabbar" id="tabNav">
     <button data-page="home"><span class="ic">🏠</span>Home</button>
     <button data-page="coins"><span class="ic">🔎</span>Coins</button>
-    <button data-page="trades"><span class="ic">💼</span>Trades</button>
+    <button data-page="holdings"><span class="ic">💰</span>My Coins</button>
     <button data-page="calc"><span class="ic">🧮</span>Calculator</button>
-    <button data-page="learn"><span class="ic">📘</span>Learn</button>
+    <button id="tabMore" onclick="openMore()"><span class="ic">☰</span>More</button>
   </nav>
 </div>
 
@@ -83,6 +85,8 @@
 <script src="report.js"></script>
 <script src="pages.js"></script>
 <script src="calculator.js"></script>
+<script src="market.js"></script>
+<script src="holdings.js"></script>
 <script src="cloud.js"></script>
 <script>startApp();</script>
 </body>
