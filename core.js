@@ -144,7 +144,7 @@ function portfolioStats(){
 function getRiskPct(){ const v = parseFloat(lsGet("cryptobot_riskpct", 1)); return isFinite(v) && v > 0 ? v : 1; }
 
 // ---------- Navigation ----------
-const PAGES = { home:"Home", coins:"Find Coins", trades:"My Trades", calc:"Calculator", learn:"Learn", settings:"Settings" };
+const PAGES = { home:"Home", coins:"Find Coins", holdings:"My Coins", trades:"Practice Trades", calc:"Calculator", learn:"Learn", settings:"Settings" };
 function go(page){
   if(!PAGES[page]) page = "home";
   // Don't touch the address bar while a login link (from email) is being read
@@ -153,6 +153,7 @@ function go(page){
   currentPage = page;
   Object.keys(PAGES).forEach(p => document.getElementById("page-" + p).classList.toggle("hidden", p !== page));
   document.querySelectorAll("[data-page]").forEach(b => b.classList.toggle("on", b.dataset.page === page));
+  const more = document.getElementById("tabMore"); if(more) more.classList.toggle("on", ["trades","learn","settings"].includes(page));
   document.getElementById("pageH1").textContent = PAGES[page];
   document.getElementById("pageTitleM").textContent = PAGES[page];
   renderPage(page);
@@ -160,7 +161,7 @@ function go(page){
 }
 function renderPage(page){
   page = page || currentPage;
-  ({ home: renderHome, coins: renderCoins, trades: renderTrades, calc: renderCalcPage, learn: renderLearn, settings: renderSettings })[page]();
+  ({ home: renderHome, coins: renderCoins, holdings: renderHoldings, trades: renderTrades, calc: renderCalcPage, learn: renderLearn, settings: renderSettings })[page]();
 }
 
 // ---------- Modal & toast ----------

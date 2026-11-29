@@ -13,7 +13,8 @@ function rsi(p, n){
   if(l === 0) return 100;
   return 100 - 100 / (1 + (g/n)/(l/n));
 }
-function chartSvg(prices, sup, res){
+function chartSvg(prices, sup, res, lbl){
+  lbl = lbl || { res: "Ceiling (30-day high)", sup: "Floor (14-day low)" };
   const w = 600, h = 150, pad = 8;
   const min = Math.min(...prices, sup), max = Math.max(...prices, res);
   const x = i => pad + i*(w-2*pad)/(prices.length-1);
@@ -28,7 +29,7 @@ function chartSvg(prices, sup, res){
     <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
   </svg>
   <div class="row wrap" style="font-size:12px;gap:14px;margin-top:6px">
-    <span class="down">- - Ceiling (30-day high) ${fmtPrice(res)}</span><span class="up">- - Floor (14-day low) ${fmtPrice(sup)}</span>
+    <span class="down">- - ${lbl.res} ${fmtPrice(res)}</span><span class="up">- - ${lbl.sup} ${fmtPrice(sup)}</span>
   </div></div>`;
 }
 
@@ -41,7 +42,9 @@ async function openReport(id){
         fetchJSON(`${API}/coins/${encodeURIComponent(id)}?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false`),
         fetchJSON(`${API}/coins/${encodeURIComponent(id)}/market_chart?vs_currency=usd&days=30&interval=daily`)
       ]);
-      data = { d, chart, at: Date.now() };
+      let k4 = null;
+      try{ k4 = await get4h(d.symbol, d.market_data?.current_price?.usd); }catch(e){}
+      data = { d, chart, k4, at: Date.now() };
       reportCache[id] = data;
     }
     currentReport = { id, data };
@@ -66,12 +69,23 @@ function analyse(id, data){
   const volAvg = sma(vols.slice(0,-1), 14), volX = volAvg ? vols[vols.length-1]/volAvg : null;
   const support = Math.min(...prices.slice(-15)), resistance = Math.max(...prices);
 
-  let sl = Math.max(support*0.98, price*0.85), slWhy = "2% below the 14-day floor, so a quick dip doesn't knock you out.";
-  if(sl >= price*0.97){ sl = price*0.97; slWhy = "Price is very close to the floor, so a minimum 3% stop is used."; }
-  else if(sl === price*0.85) slWhy = "The floor is far away, so the stop is capped at 15% to limit risk.";
+  const k4 = analyse4h(data.k4);
+  let sl, slWhy, ceiling = resistance, floor = support, basis;
+  if(k4){
+    basis = "4-hour chart (Binance)";
+    floor = k4.swingLow; ceiling = k4.swingHigh > price ? k4.swingHigh : resistance;
+    sl = Math.min(k4.swingLow*0.99, price*0.98); slWhy = "Just below the lowest price of the last 2 days (4-hour chart).";
+    if(sl === price*0.98) slWhy = "Price is sitting on its 2-day low, so a minimum 2% stop is used.";
+    if(sl < price*0.88){ sl = price*0.88; slWhy = "The 2-day low is far away, so the stop is capped at 12% to limit risk."; }
+  } else {
+    basis = "daily chart (coin not found on Binance)";
+    sl = Math.max(support*0.98, price*0.85); slWhy = "2% below the 14-day floor, so a quick dip doesn't knock you out.";
+    if(sl >= price*0.97){ sl = price*0.97; slWhy = "Price is very close to the floor, so a minimum 3% stop is used."; }
+    else if(sl === price*0.85) slWhy = "The floor is far away, so the stop is capped at 15% to limit risk.";
+  }
   const risk = price - sl;
   const tp1 = price + risk*1.5, tp2 = price + risk*2.5, tp3 = price + risk*4;
-  const rrToRes = resistance > price ? (resistance-price)/risk : 0;
+  const rrToRes = ceiling > price ? (ceiling-price)/risk : 0;
   const riskPct = getRiskPct(), eq = portfolioStats().total, riskUsd = eq*riskPct/100;
   let posUsd = riskUsd / (risk/price); const capped = posUsd > eq*0.2; if(capped) posUsd = eq*0.2;
 
@@ -85,6 +99,11 @@ function analyse(id, data){
   add(rrToRes >= 2, "Room to grow: reward at least 2× the risk", `Your risk to the stop is ${(risk/price*100).toFixed(1)}%. The next ceiling is ${rrToRes.toFixed(1)}× that away.`);
   add(circPct == null ? null : circPct >= 50, "Most coins are already released (50%+)", circPct == null ? "No supply data." : `${circPct.toFixed(0)}% of all coins are out. The other ${(100-circPct).toFixed(0)}% can still be unlocked and sold later.`);
   add(mcFdv == null ? null : mcFdv >= 0.5, "Low risk of new coins flooding in", mcFdv == null ? "No data." : `Market cap ÷ fully-diluted value = ${mcFdv.toFixed(2)}. ${mcFdv < 0.5 ? "Many coins are still locked — future unlocks can push the price down." : "Fine."}`);
+  if(k4){
+    add(k4.trend === "up", "4-hour trend is up", k4.trend === "up" ? `Price ${fmtPrice(k4.price)} is above its 4-hour averages (EMA20 ${fmtPrice(k4.e20)}, EMA50 ${fmtPrice(k4.e50)}). Short-term buyers are in control.` : k4.trend === "down" ? `Price is below its 4-hour averages (EMA20 ${fmtPrice(k4.e20)}). Sellers are in control right now — wait.` : `Mixed: price is between its 4-hour averages (EMA20 ${fmtPrice(k4.e20)}, EMA50 ${fmtPrice(k4.e50)}). No clear direction yet.`);
+    add(k4.rsi == null ? null : (k4.rsi >= 40 && k4.rsi <= 70), "4-hour RSI is healthy (40–70)", k4.rsi == null ? "No data." : k4.rsi > 70 ? `4H RSI is ${k4.rsi.toFixed(0)} — overheated. A pullback is likely; better entry later.` : k4.rsi < 40 ? `4H RSI is ${k4.rsi.toFixed(0)} — weak.` : `4H RSI is ${k4.rsi.toFixed(0)} — healthy.`);
+    add(k4.volX == null ? null : k4.volX >= 1.3, "Volume picking up (4-hour)", k4.volX == null ? "No data." : `Last 8 hours traded ${k4.volX.toFixed(1)}× the normal amount on Binance${k4.volX >= 1.3 ? " — buyers are active." : "."}`);
+  }
   add(isHalal(sym) ? true : null, "On your halal list", isHalal(sym) ? "Yes." : "Not on your list — check it with your screening service first.");
   const scored = checks.filter(c => c.ok !== null), pass = scored.filter(c => c.ok).length;
   let verdict;
@@ -93,7 +112,7 @@ function analyse(id, data){
   else if(pass/scored.length >= 0.5) verdict = {cls:"mid", icon:"🟡", t:"Wait for a better moment", s:`${pass} of ${scored.length} checks passed. Use a smaller amount, or wait for the price to dip near the floor.`};
   else verdict = {cls:"bad", icon:"🔴", t:"Skip for now", s:`Only ${pass} of ${scored.length} checks passed. Keep it on your watchlist.`};
   return { d, md, sym, price, prices, mcap, fdv, circ, total, maxS, circPct, mcFdv, vol24, c24, c7, c30, r14, volX, support, resistance,
-    sl, slWhy, risk, tp1, tp2, tp3, riskPct, eq, riskUsd, posUsd, capped, checks, verdict };
+    sl, slWhy, risk, tp1, tp2, tp3, riskPct, eq, riskUsd, posUsd, capped, checks, verdict, k4, basis, floor, ceiling };
 }
 
 function renderReport(){
@@ -113,17 +132,19 @@ function renderReport(){
     <div class="verdict ${A.verdict.cls}"><div class="vi">${A.verdict.icon}</div><div><h4>${A.verdict.t}</h4><p>${A.verdict.s}</p></div></div>
     ${desc ? `<p class="sub" style="font-size:13.5px;margin:0 0 14px">${esc(desc)}</p>` : ""}
 
-    <div class="sectionHead" style="margin-top:4px"><h3>📈 Last 30 days</h3></div>
-    ${A.prices.length > 2 ? chartSvg(A.prices, A.support, A.resistance) : `<div class="empty">No chart data</div>`}
+    ${A.k4 ? `<div class="sectionHead" style="margin-top:4px"><h3>📈 Last 10 days · 4-hour candles</h3>${badge4h(A.k4)}</div>
+    ${chartSvg(A.k4.closes, A.k4.swingLow, A.k4.swingHigh, { res: "Ceiling (10-day high)", sup: "Floor (2-day low)" })}`
+    : `<div class="sectionHead" style="margin-top:4px"><h3>📈 Last 30 days</h3></div>
+    ${A.prices.length > 2 ? chartSvg(A.prices, A.support, A.resistance) : `<div class="empty">No chart data</div>`}`}
 
-    <div class="sectionHead"><h3>🎯 Trade plan</h3><span class="muted" style="font-size:12px">Based on risk vs. reward</span></div>
+    <div class="sectionHead"><h3>🎯 Trade plan</h3><span class="muted" style="font-size:12px">From the ${A.basis}</span></div>
     <div class="plan">
-      <div class="planBox"><div class="k">Buy around</div><div class="v">${fmtPrice(A.price)}</div><div class="n">Even better near the floor ${fmtPrice(A.support)}</div></div>
+      <div class="planBox"><div class="k">Buy around</div><div class="v">${fmtPrice(A.price)}</div><div class="n">${A.k4 && A.k4.trend === "up" && A.k4.e20 < A.price ? `Better: wait for a dip to ${fmtPrice(A.k4.e20)} (4H EMA20)` : `Even better near the floor ${fmtPrice(A.floor)}`}</div></div>
       <div class="planBox" style="border-color:rgba(244,63,94,.4)"><div class="k">Stop-loss (exit if wrong)</div><div class="v down">${fmtPrice(A.sl)}</div><div class="n">${pctOf(A.sl)} · ${A.slWhy}</div></div>
       <div class="planBox" style="border-color:rgba(34,197,94,.4)"><div class="k">Target 1 · sell half</div><div class="v up">${fmtPrice(A.tp1)}</div><div class="n">${pctOf(A.tp1)} · then move stop to your buy price</div></div>
       <div class="planBox"><div class="k">Target 2 · sell 30%</div><div class="v up">${fmtPrice(A.tp2)}</div><div class="n">${pctOf(A.tp2)}</div></div>
       <div class="planBox"><div class="k">Target 3 · sell the rest</div><div class="v up">${fmtPrice(A.tp3)}</div><div class="n">${pctOf(A.tp3)}</div></div>
-      <div class="planBox"><div class="k">Next ceiling</div><div class="v">${fmtPrice(A.resistance)}</div><div class="n">Price often slows down here</div></div>
+      <div class="planBox"><div class="k">Next ceiling</div><div class="v">${fmtPrice(A.ceiling)}</div><div class="n">Price often slows down here</div></div>
     </div>
     <div class="card" style="margin-top:12px;padding:14px">
       <div class="row wrap" style="justify-content:space-between">

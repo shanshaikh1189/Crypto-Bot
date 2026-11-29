@@ -44,16 +44,20 @@ function renderHome(){
       </div>
     </div>
 
-    <div class="sectionHead"><h3>⭐ Top picks right now</h3><button class="link" onclick="coinFilter='strong';go('coins')">See all coins →</button></div>
+    <div class="sectionHead"><h3>⭐ Top picks right now</h3><button class="link" onclick="coinFilter='strong';coinView='coins';go('coins')">See all coins →</button></div>
     <p class="sub" style="margin:-4px 0 12px;font-size:13px">Coins going up, with money flowing in, that haven't already jumped too much today. Tap one to research it.</p>
     ${picks.length ? `<div class="picks">${picks.map(c => { const s = signal(c), f = flow(c); return `
       <div class="pickCard" onclick="openReport('${esc(c.id)}')">
         <div class="coinId">${coinIcon(c.image)}<div class="nm"><b>${esc(c.symbol.toUpperCase())}</b><span>${esc(c.name)}</span></div></div>
         <div class="row" style="justify-content:space-between"><b class="mono">${fmtPrice(c.current_price)}</b>${chg(h24(c))}</div>
-        <div class="row wrap" style="gap:6px"><span class="badge ${s.cls}">${s.label}</span><span class="badge b-brand">${f.label}</span>${halalBadge(c.symbol)}</div>
+        <div class="row wrap" style="gap:6px"><span class="badge ${s.cls}">${s.label}</span><span class="badge b-brand">${f.label}</span>${halalBadge(c.symbol)}<span id="p4-${esc(c.id)}"></span></div>
         <div class="link">Research →</div>
       </div>`; }).join("")}</div>`
       : `<div class="card empty">No strong setups right now. That's normal — waiting is also a smart move.</div>`}
+
+    <div class="sectionHead"><h3>🔁 Where money is moving today</h3><button class="link" onclick="coinView='sectors';go('coins')">All sectors →</button></div>
+    <p class="sub" style="margin:-4px 0 12px;font-size:13px">Groups of coins (sectors) that are going up with the most trading. Tap one to see its coins.</p>
+    <div id="homeSectors" class="secRow"><div class="muted" style="font-size:13px">⏳ Loading sectors…</div></div>
 
     ${trend.length ? `<div class="sectionHead"><h3>🔥 People are searching for</h3></div>
     <div class="chips">${trend.map(t => `<button class="chip" onclick="openReport('${esc(t.item.id)}')">${esc(t.item.symbol.toUpperCase())} ${t.item.data?.price_change_percentage_24h?.usd != null ? `<span class="${t.item.data.price_change_percentage_24h.usd >= 0 ? 'up' : 'down'}">${fmtPct(t.item.data.price_change_percentage_24h.usd, 1)}</span>` : ""}</button>`).join("")}</div>` : ""}
@@ -64,16 +68,20 @@ function renderHome(){
       <div class="card" style="cursor:pointer" onclick="go('settings')"><h2>☪️ Halal list</h2><p class="lead" style="margin:0">${halalList.length ? halalList.length + " coins on your list." : "Add the coins you verified as halal."}</p></div>
     </div>`;
   if(window.innerWidth < 900) document.getElementById("homeTop").style.gridTemplateColumns = "1fr";
+  fillHomeSectors();
+  pick4h(picks);
 }
 
 // ---------------- FIND COINS ----------------
-let coinFilter = "all", coinSort = "flow", coinText = "";
+let coinFilter = "all", coinSort = "flow", coinText = "", coinView = "coins";
 const FILTERS = [
   ["all","All coins"], ["strong","📈 Going up"], ["flow","💸 Money flowing in"], ["gainers","🚀 Top gainers"], ["trending","🔥 Trending"], ["halal","☪️ My halal list"]
 ];
 function renderCoins(){
   const el = document.getElementById("page-coins");
-  el.innerHTML = `
+  const seg = `<div class="seg" style="margin-bottom:14px"><button class="${coinView === 'coins' ? 'on' : ''}" onclick="coinView='coins';renderCoins()">🪙 Coins</button><button class="${coinView === 'sectors' ? 'on' : ''}" onclick="coinView='sectors';renderCoins()">🔁 Sectors (money rotation)</button></div>`;
+  if(coinView === "sectors"){ el.innerHTML = seg + `<div id="sectorBox"></div>`; renderSectors(); return; }
+  el.innerHTML = seg + `
     <div class="row wrap" style="margin-bottom:12px">
       <input class="input" style="flex:1;min-width:200px" placeholder="Filter this list by name, e.g. SOL" value="${esc(coinText)}" oninput="coinText=this.value;renderCoinList()">
       <select class="input" style="width:auto" onchange="coinSort=this.value;renderCoinList()">
@@ -196,7 +204,7 @@ function renderLearn(){
       <p class="sub" style="margin:0">Follow these steps every time. Good trading is mostly about rules and patience — not about finding a "magic" coin.</p></div>
     <div class="steps">
       <div class="step"><b>Check the market mood</b><span>Look at <b>Home → Market today</b>. If it says the market is weak, trade less or just watch. Most coins follow Bitcoin.</span></div>
-      <div class="step"><b>Find 3–5 candidates</b><span>Use <b>Home → Top picks</b> or <b>Find Coins</b> with the filters "Going up" and "Money flowing in". The best coins show up in more than one list.</span></div>
+      <div class="step"><b>Find 3–5 candidates</b><span>Check <b>Where money is moving</b> (sectors) first, then use <b>Top picks</b> or <b>Find Coins</b> with "Going up" and "Money flowing in". The best coins are in a hot sector <i>and</i> show up in more than one list.</span></div>
       <div class="step"><b>Check halal first</b><span>If a coin isn't on your halal list, check it with your screening service (Sharlife, Saraf, Practical Islamic Finance, HalalScreener). Not halal → skip it.</span></div>
       <div class="step"><b>Open the report</b><span>Tap the coin. "Good setup" = most checks passed. "Wait" = use less money or wait for a dip. "Skip" = don't trade it today. Always check the next token unlock.</span></div>
       <div class="step"><b>Plan before you buy</b><span>Write down your buy price, stop-loss and targets <i>before</i> buying. The report does this for you, plus how much to put in.</span></div>
@@ -227,7 +235,10 @@ function renderLearn(){
         ["RSI","A 0–100 meter. Above 70 = bought too much already (hot). Below 30 = sold a lot (cold)."],
         ["Floor (support)","A price where the coin stopped falling before."],
         ["Ceiling (resistance)","A price where the coin stopped rising before."],
-        ["Risk / reward","How much you can lose vs. how much you can make. Aim for reward ≥ 2× risk."]
+        ["Risk / reward","How much you can lose vs. how much you can make. Aim for reward ≥ 2× risk."],
+        ["4-hour candle (4H)","Each candle shows what the price did in 4 hours. The report uses 4H candles from Binance to set a tighter, more precise stop-loss and targets than the daily chart."],
+        ["EMA20 / EMA50","Average price of the last 20 / 50 candles. Price above EMA20 and EMA20 above EMA50 = uptrend. In an uptrend, a dip back to EMA20 is often a good place to buy."],
+        ["Sector & money rotation","A sector is a group of similar coins (AI, Meme, DeFi…). Big money moves from one sector to another. Coins in a sector that is getting new money tend to rise together."]
       ].map(([t,d]) => `<details><summary>${t}</summary><p>${d}</p></details>`).join("")}
     </div>`;
 }
