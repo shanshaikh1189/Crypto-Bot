@@ -189,11 +189,31 @@ function toast(msg, kind){
 }
 
 // ---------- Market data ----------
-async function fetchJSON(url){
-  const r = await fetch(url);
-  if(r.status === 429) throw new Error("CoinGecko's free limit was hit — wait 1 minute and try again.");
-  if(!r.ok) throw new Error("Could not load data (" + r.status + ")");
-  return r.json();
+// CoinGecko's free API allows only a few calls per minute. When the limit is hit the
+// browser often shows "NetworkError / Failed to fetch". So: space calls out, retry,
+// share identical requests, and fall back to the last good answer.
+const _netCache = {}, _netBusy = {};
+let _cgChain = Promise.resolve();
+function _cgSlot(){ const p = _cgChain.then(() => new Promise(r => setTimeout(r, 400))); _cgChain = p.catch(() => {}); return p; }
+const _wait = ms => new Promise(r => setTimeout(r, ms));
+async function fetchJSON(url, ttl){
+  const hit = _netCache[url];
+  if(ttl && hit && Date.now() - hit.at < ttl) return hit.data;
+  if(_netBusy[url]) return _netBusy[url];
+  const job = (async () => {
+    for(let attempt = 0; attempt < 3; attempt++){
+      if(url.includes("coingecko")) await _cgSlot();
+      let r = null;
+      try{ r = await fetch(url); }catch(e){ r = null; }        // network error / blocked by rate limit
+      if(r && r.ok){ const data = await r.json(); _netCache[url] = { at: Date.now(), data }; return data; }
+      if(r && r.status !== 429 && r.status < 500) throw new Error("Could not load data (" + r.status + ")");
+      await _wait(attempt === 0 ? 2500 : 7000);
+    }
+    if(hit) return hit.data;                                     // older data is better than nothing
+    throw new Error("The free price service is busy right now. Wait a minute, then tap ↻.");
+  })();
+  _netBusy[url] = job;
+  try{ return await job; } finally { delete _netBusy[url]; }
 }
 async function refreshAll(manual){
   const el = document.getElementById("dataTime");
