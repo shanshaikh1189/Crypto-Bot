@@ -218,6 +218,7 @@ table.t td{padding:8px;border-bottom:1px solid var(--line);font-variant-numeric:
 .miniRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;cursor:pointer}
 .miniRow:hover{border-color:var(--line2);background:var(--card2)}
 /* holdings */
+.posNums.hold{grid-template-columns:repeat(5,minmax(0,1fr))}
 .allocBar{display:flex;height:10px;border-radius:10px;overflow:hidden;margin-top:14px;background:var(--bg2)}
 .allocBar i{display:block;height:100%}
 .dotc{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
@@ -260,7 +261,7 @@ table.t td{padding:8px;border-bottom:1px solid var(--line);font-variant-numeric:
   .coinRow .cChg{grid-area:chg;text-align:right} .coinRow .cSig{grid-area:sig}
   .coinRow .cFlow{grid-area:flow} .coinRow .arrow{display:none}
   .plan{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .posNums{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .posNums,.posNums.hold{grid-template-columns:repeat(2,minmax(0,1fr))}
   .jRow{grid-template-columns:1fr auto;grid-template-areas:"a b" "c c"}
   .jRow > :nth-child(1){grid-area:a} .jRow > :nth-child(4){grid-area:b;text-align:right}
   .jRow > :nth-child(2){display:none} .jRow > :nth-child(3){grid-area:c}
