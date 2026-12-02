@@ -120,6 +120,7 @@ async function renderHoldings(){
         <div><div class="k">My average</div><div class="v">${fmtPrice(h.avg)}</div></div>
         <div><div class="k">Price now</div><div class="v">${p ? fmtPrice(p.price) : "—"} ${p && p.ch != null ? `<span style="font-size:12px">${chg(p.ch)}</span>` : ""}</div></div>
       </div>
+      ${p && (h.avg/p.price > 4 || p.price/h.avg > 4) ? `<div class="note warn" style="margin-bottom:8px">⚠️ Your average ${fmtPrice(h.avg)} is about ${h.avg > p.price ? Math.round(h.avg/p.price) + "× higher" : Math.round(p.price/h.avg) + "× lower"} than today's price. Did you miss a zero? Check it in <button class="link" onclick="openInCalc(${esc(JSON.stringify(s))})">Edit / plan</button>.</div>` : ""}
       <div class="muted" style="font-size:12.5px">Break-even ${fmtPrice(be)}${p && p.price < be ? ` · price needs ${fmtPct((be/p.price-1)*100, 1)} to get back to zero` : p ? " · you are in profit ✅" : ""}</div>
       <div class="row wrap" style="margin-top:10px;gap:8px">
         <button class="btn ghost sm" onclick="openInCalc(${esc(JSON.stringify(s))})">🧮 Edit / plan</button>

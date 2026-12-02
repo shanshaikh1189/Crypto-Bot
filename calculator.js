@@ -199,6 +199,12 @@ function computeCalc(){
     document.getElementById("rCost").textContent = fmtUsd(P.cost);
     document.getElementById("rQty").textContent = fmtQty(P.qty);
     document.getElementById("rBE").textContent = fmtPrice(be);
+    // Catch typos like 0.3486 instead of 0.03486 (a missing zero = 10× wrong)
+    const mk = calc.coin ? marketData.filter(m => (m.symbol||"").toUpperCase() === calc.coin).sort((a,b) => b.market_cap - a.market_cap)[0] : null;
+    const ref = calc.live || (mk ? mk.current_price : 0);
+    if(ref && (P.avg/ref > 4 || ref/P.avg > 4)){
+      document.getElementById("rNote").innerHTML = `<span class="warnc">⚠️ Check the zeros! Your average ${fmtPrice(P.avg)} is about ${P.avg > ref ? Math.round(P.avg/ref) + "× higher" : Math.round(ref/P.avg) + "× lower"} than today's price ${fmtPrice(ref)}. Copy the price exactly from your exchange (e.g. 0.03486, not 0.3486).</span>`;
+    }
   }
 
   // By exchange
