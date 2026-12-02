@@ -30,17 +30,18 @@ const pct = (n: number) => (n >= 0 ? "+" : "") + n.toFixed(1) + "%";
 const esc = (s: string) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 
 function holdingOf(c: any) {
-  const f = num(c.fee) / 100;
+  const f = num(c.fee) / 100, ex = new Set<string>();
   let qty = 0, gross = 0;
   if (c.mode === "direct") {
     const avg = num(c.dAvg), v = num(c.dVal), q = c.dKind === "usd" ? (avg ? v / avg : 0) : v;
     if (q > 0 && avg > 0) { qty = q; gross = q * avg; }
+    String(c.dEx || "").split(/[,/&]+/).map((x) => x.trim()).filter(Boolean).forEach((x) => ex.add(x));
   } else (c.rows || []).forEach((r: any) => {
     const p = num(r.price), v = num(r.val), q = p > 0 && v > 0 ? (r.kind === "usd" ? v / p : v) : 0;
-    if (q) { qty += q; gross += q * p; }
+    if (q) { qty += q; gross += q * p; const k = String(r.ex || "").trim(); if (k) ex.add(k); }
   });
   const cost = gross * (1 + f);
-  return { qty, cost, f, avg: qty ? gross / qty : 0, be: qty && f < 1 ? cost / qty / (1 - f) : 0 };
+  return { qty, cost, f, avg: qty ? gross / qty : 0, be: qty && f < 1 ? cost / qty / (1 - f) : 0, ex: [...ex] };
 }
 
 async function tg(cfg: Cfg, text: string) {
@@ -155,13 +156,15 @@ async function run(cfg: Cfg, opts: { test?: boolean; summary?: boolean }) {
   }
 
   // 2) My Coins: big moves, back to break-even, -20% warning
-  const summary: { s: string; cost: number; val: number }[] = [];
+  const summary: { s: string; cost: number; val: number; ex: string[] }[] = [];
+  const where: Record<string, string> = {};
   for (const [sym, c] of Object.entries<any>(calcs)) {
     const s = sym.toUpperCase(), h = holdingOf(c), t = priceOf(s);
     if (!h.qty || !t) continue;
     const val = h.qty * t.price * (1 - h.f), pl = val - h.cost, plp = h.cost ? pl / h.cost * 100 : 0;
-    summary.push({ s, cost: h.cost, val });
-    const line = `You put in ${usd(h.cost)} → now ${usd(val)} (${pl >= 0 ? "+" : ""}${usd(pl)}, ${pct(plp)})`;
+    summary.push({ s, cost: h.cost, val, ex: h.ex });
+    where[s] = h.ex.length ? `\n🏦 Bought on: ${esc(h.ex.join(", "))}` : "\n🏦 Exchange not set (add it in the Calculator)";
+    const line = `You put in ${usd(h.cost)} → now ${usd(val)} (${pl >= 0 ? "+" : ""}${usd(pl)}, ${pct(plp)})${where[s]}`;
     if (Math.abs(t.ch) >= 10) {
       const k = `mc:${s}:move:${t.ch > 0 ? "up" : "down"}`;
       if (!state[k] || now - state[k] > 12 * H) { msgs.push(`${t.ch > 0 ? "🚀" : "📉"} <b>${esc(s)} ${pct(t.ch)} in 24h</b> — ${price(t.price)}\n${line}`); setState(k, now); }
@@ -183,7 +186,7 @@ async function run(cfg: Cfg, opts: { test?: boolean; summary?: boolean }) {
       if (!v || v.x < 3 || !v.up) continue;
       const k = `vol:${s}`;
       if (state[k] && now - state[k] < 12 * H) continue;
-      msgs.push(`🔥 <b>Volume spike: ${esc(s)}</b>\nLast 4 hours traded ${v.x.toFixed(1)}× the normal amount and price went up (${price(bn[s].price)}, ${pct(bn[s].ch)} 24h).\nMoney may be flowing in — open the report and check the setup before buying.`);
+      msgs.push(`🔥 <b>Volume spike: ${esc(s)}</b>\nLast 4 hours traded ${v.x.toFixed(1)}× the normal amount and price went up (${price(bn[s].price)}, ${pct(bn[s].ch)} 24h).\nMoney may be flowing in — open the report and check the setup before buying.${where[s] || ""}`);
       setState(k, now);
     }
   }
@@ -192,7 +195,7 @@ async function run(cfg: Cfg, opts: { test?: boolean; summary?: boolean }) {
   const today = new Date().toISOString().slice(0, 10), hourUtc = new Date().getUTCHours();
   if (summary.length && ((hourUtc === 4 && state.daily !== today) || opts.summary)) {
     const cost = summary.reduce((a, x) => a + x.cost, 0), val = summary.reduce((a, x) => a + x.val, 0);
-    const lines = summary.sort((a, b) => b.val - a.val).map((x) => `${x.val >= x.cost ? "🟢" : "🔴"} ${esc(x.s)}: ${usd(x.cost)} → ${usd(x.val)} (${pct((x.val / x.cost - 1) * 100)})`);
+    const lines = summary.sort((a, b) => b.val - a.val).map((x) => `${x.val >= x.cost ? "🟢" : "🔴"} ${esc(x.s)}${x.ex.length ? ` (${esc(x.ex.join(", "))})` : ""}: ${usd(x.cost)} → ${usd(x.val)} (${pct((x.val / x.cost - 1) * 100)})`);
     msgs.push(`☀️ <b>Good morning! Your coins today</b>\nPut in ${usd(cost)} · now ${usd(val)} · ${val >= cost ? "+" : ""}${usd(val - cost)} (${pct((val / cost - 1) * 100)})\n\n${lines.join("\n")}`);
     if (!opts.summary) setState("daily", today);
   }

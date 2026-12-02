@@ -10,6 +10,7 @@ function holdingOf(c){
   if(c.mode === "direct"){
     const avg = num(c.dAvg), v = num(c.dVal), q = c.dKind === "usd" ? (avg ? v/avg : 0) : v;
     if(q > 0 && avg > 0){ qty = q; gross = q*avg; }
+    String(c.dEx || "").split(/[,/&]+/).map(x => x.trim()).filter(Boolean).forEach(k => ex[k] = 1);
   } else (c.rows || []).forEach(r => {
     const p = num(r.price), v = num(r.val), q = p > 0 && v > 0 ? (r.kind === "usd" ? v/p : v) : 0;
     if(!q) return;
@@ -109,7 +110,7 @@ async function renderHoldings(){
     return `<div class="posCard">
       <div class="posTop">
         <div class="row">${p && p.image ? `<img src="${esc(p.image)}" alt="" style="width:28px;height:28px;border-radius:50%">` : ""}<div><b style="font-size:17px">${esc(s)}</b>
-          <div class="muted" style="font-size:12px">${h.exchanges.length ? esc(h.exchanges.join(", ")) : "Exchange not set"}</div></div></div>
+          <div style="font-size:12.5px;margin-top:2px">${h.exchanges.length ? h.exchanges.map(x => `<span class="badge b-brand">🏦 ${esc(x)}</span>`).join(" ") : `<span class="muted">Exchange not set ·</span> <button class="link" style="font-size:12.5px" onclick="openInCalc(${esc(JSON.stringify(s))})">add it</button>`}</div></div></div>
         <div class="mono" style="font-size:18px;font-weight:800;text-align:right">${pnl != null ? `<span class="${pnl >= 0 ? 'up' : 'down'}">${fmtUsd(pnl, {sign:true})} (${fmtPct(pnl/h.cost*100, 1)})</span>` : `<span class="muted" style="font-size:13px">No live price</span>`}</div>
       </div>
       <div class="posNums hold">

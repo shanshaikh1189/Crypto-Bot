@@ -2,7 +2,7 @@
 // Average & Profit Calculator
 // Amount boxes accept shortcuts: 1k = 1,000 · 2.5m = 2,500,000
 // =====================================================================
-const blankCalc = () => ({ coin:"", mode:"multi", fee:0.1, rows:[{ex:"", price:"", kind:"usd", val:""}], dAvg:"", dVal:"", dKind:"qty", sPrice:"", sPct:100, live:null });
+const blankCalc = () => ({ coin:"", mode:"multi", fee:0.1, rows:[{ex:"", price:"", kind:"usd", val:""}], dAvg:"", dVal:"", dKind:"qty", dEx:"", sPrice:"", sPct:100, live:null });
 let calc = Object.assign(blankCalc(), lsGet("cryptobot_calc_draft", {}));
 if(!Array.isArray(calc.rows) || !calc.rows.length) calc.rows = blankCalc().rows;
 let calcBuilt = false;
@@ -38,6 +38,8 @@ function renderCalcPage(){
           </div>
           <div id="directBox" class="hidden">
             <p class="sub" style="margin:0 0 10px;font-size:13.5px">Copy the "Avg. price" your exchange shows you. For big amounts: type the number, then tap <b>K</b> = thousand or <b>M</b> = million.</p>
+            <div class="field"><label class="f">Exchange — where did you buy it?</label>
+              <input class="input" id="dEx" list="exList" placeholder="e.g. Binance (or several: Binance, Bybit)" oninput="calcSet('dEx', this.value)"></div>
             <div class="grid g2" style="gap:10px">
               <div class="field"><label class="f">Average buy price ($)</label><input class="input" id="dAvg" inputmode="decimal" oninput="calcSet('dAvg', this.value)"></div>
               <div class="field"><label class="f">How much you bought</label>
@@ -137,11 +139,12 @@ function renderCalc(){
   document.getElementById("dAvg").value = calc.dAvg;
   document.getElementById("dVal").value = calc.dVal;
   document.getElementById("dKind").value = calc.dKind;
+  document.getElementById("dEx").value = calc.dEx || "";
   document.getElementById("sPrice").value = calc.sPrice;
   document.getElementById("buyRows").innerHTML = calc.rows.map((r, i) => `
     <div class="buyRow">
       <div class="num">${i+1}</div>
-      <div class="bEx"><label class="f">Exchange (optional)</label><input class="input" list="exList" placeholder="e.g. Binance" value="${esc(r.ex)}" oninput="rowSet(${i},'ex',this.value)"></div>
+      <div class="bEx"><label class="f">Exchange (where you bought)</label><input class="input" list="exList" placeholder="e.g. Binance" value="${esc(r.ex)}" oninput="rowSet(${i},'ex',this.value)"></div>
       <div class="bP"><label class="f">Buy price ($)</label><input class="input" inputmode="decimal" placeholder="0.00" value="${esc(r.price)}" oninput="rowSet(${i},'price',this.value)"></div>
       <div class="bA"><label class="f">Amount</label><div class="amt">
         <input class="input" inputmode="decimal" placeholder="${r.kind === 'usd' ? 'e.g. 500' : 'e.g. 1'}" value="${esc(r.val)}" oninput="rowSet(${i},'val',this.value)"><button type="button" class="kBtn" onclick="addSuffix(this,'k')">K</button><button type="button" class="kBtn" onclick="addSuffix(this,'m')">M</button>
