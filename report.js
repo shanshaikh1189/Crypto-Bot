@@ -119,7 +119,9 @@ function renderReport(){
   const { id, data } = currentReport, A = analyse(id, data), d = A.d;
   const slug = encodeURIComponent(id), symU = encodeURIComponent(A.sym);
   const home = d.links?.homepage?.[0] || "";
-  const desc = (d.description?.en || "").replace(/<[^>]+>/g, "").split(". ").slice(0, 2).join(". ").slice(0, 320).replace(/([^.!?])$/, "$1.");
+  let desc = (d.description?.en || "").replace(/<[^>]+>/g, "").split(". ").slice(0, 2).join(". ").trim();
+  if(desc.length > 320) desc = desc.slice(0, 300).replace(/\s+\S*$/, "") + "…";   // cut at a whole word
+  else if(desc) desc = desc.replace(/([^.!?…])$/, "$1.");
   const head = document.querySelector(".sheetHead h3");
   if(head) head.innerHTML = `<span class="row" style="gap:10px"><img src="${esc(d.image?.small||'')}" style="width:28px;height:28px;border-radius:50%" alt="">${esc(d.name)} <span class="muted" style="font-size:14px">${esc(A.sym)} · #${d.market_cap_rank ?? '—'}</span></span>`;
   const pctOf = v => fmtPct((v/A.price-1)*100, 1);
@@ -129,7 +131,8 @@ function renderReport(){
         <div class="row wrap" style="gap:12px;font-size:13px"><span>24h ${chg(A.c24)}</span><span>7d ${chg(A.c7)}</span><span>30d ${chg(A.c30)}</span></div></div>
       <div class="row wrap">${halalBadge(A.sym)}</div>
     </div>
-    <div class="verdict ${A.verdict.cls}"><div class="vi">${A.verdict.icon}</div><div><h4>${A.verdict.t}</h4><p>${A.verdict.s}</p></div></div>
+    <div class="verdict ${A.verdict.cls}"><div class="vi">${A.verdict.icon}</div><div><h4>${A.verdict.t}</h4><p>${A.verdict.s} <button class="link" onclick="document.getElementById('chkList').scrollIntoView({behavior:'smooth'})">See which ones ↓</button></p>
+      ${!isHalal(A.sym) && halalList.length ? `<p class="muted" style="font-size:12.5px;margin-top:6px">If your halal screening says ${esc(A.sym)} is halal, add it in <b>Settings → My halal list</b> and this warning goes away.</p>` : ""}</div></div>
     ${desc ? `<p class="sub" style="font-size:13.5px;margin:0 0 14px">${esc(desc)}</p>` : ""}
 
     ${A.k4 ? `<div class="sectionHead" style="margin-top:4px"><h3>📈 Last 10 days · 4-hour candles</h3>${badge4h(A.k4)}</div>
@@ -162,7 +165,7 @@ function renderReport(){
       <button class="btn ghost" onclick='sendToCalc(${JSON.stringify(A.sym)}, ${A.price})'>🧮 Open in calculator</button>
     </div>
 
-    <div class="sectionHead"><h3>✅ Checklist</h3><span class="muted" style="font-size:12px">${A.checks.filter(c=>c.ok).length} passed</span></div>
+    <div class="sectionHead" id="chkList"><h3>✅ Checklist</h3><span class="muted" style="font-size:12px">✅ passed · ❌ failed · ❔ no data (not counted)</span></div>
     <div class="checks">${A.checks.map(c => `<div class="check"><span class="ci">${c.ok === true ? "✅" : c.ok === false ? "❌" : "❔"}</span><div><b>${c.title}</b><div>${c.why}</div></div></div>`).join("")}</div>
 
     <div class="sectionHead"><h3>🧱 Coin supply</h3></div>

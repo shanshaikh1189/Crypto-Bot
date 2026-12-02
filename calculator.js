@@ -2,7 +2,7 @@
 // Average & Profit Calculator
 // Amount boxes accept shortcuts: 1k = 1,000 · 2.5m = 2,500,000
 // =====================================================================
-const blankCalc = () => ({ coin:"", mode:"multi", fee:0.1, rows:[{ex:"", price:"", kind:"usd", val:""}], dAvg:"", dVal:"", dKind:"qty", dEx:"", sPrice:"", sPct:100, live:null });
+const blankCalc = () => ({ coin:"", mode:"multi", fee:0.1, rows:[{ex:"", price:"", kind:"usd", val:""}], dAvg:"", dVal:"", dKind:"qty", dEx:"", sl:"", tp:"", sPrice:"", sPct:100, live:null });
 let calc = Object.assign(blankCalc(), lsGet("cryptobot_calc_draft", {}));
 if(!Array.isArray(calc.rows) || !calc.rows.length) calc.rows = blankCalc().rows;
 let calcBuilt = false;
@@ -63,6 +63,16 @@ function renderCalcPage(){
               <div class="seg" id="pctSeg">${[25,50,75,100].map(p => `<button data-p="${p}" onclick="calcSet('sPct',${p},true)">${p}%</button>`).join("")}</div></div>
           </div>
           <div id="sellResult"></div>
+        </div>
+
+        <div class="card section">
+          <h2>🔔 4 · Alert me on Telegram (optional)</h2>
+          <p class="lead">Set your stop-loss and target for this coin. When the price reaches one of them you get a Telegram message. Save the coin after filling these.</p>
+          <div class="grid g2" style="gap:10px">
+            <div class="field"><label class="f">🛑 Stop-loss price ($)</label><input class="input" id="cSL" inputmode="decimal" placeholder="Sell if price falls to…" oninput="calcSet('sl', this.value)"><div class="hint" id="cSLh"></div></div>
+            <div class="field"><label class="f">🎯 Target price ($)</label><input class="input" id="cTP" inputmode="decimal" placeholder="Take profit at…" oninput="calcSet('tp', this.value)"><div class="hint" id="cTPh"></div></div>
+          </div>
+          <div class="note">⏱️ The bot checks every 5 minutes, so the message can come a few minutes late. For real protection, also place the stop-loss / take-profit order <b>on your exchange</b> (e.g. Binance "OCO" or "TP/SL" order) — that one sells for you instantly.</div>
         </div>
 
         <div class="card section">
@@ -140,6 +150,8 @@ function renderCalc(){
   document.getElementById("dVal").value = calc.dVal;
   document.getElementById("dKind").value = calc.dKind;
   document.getElementById("dEx").value = calc.dEx || "";
+  document.getElementById("cSL").value = calc.sl || "";
+  document.getElementById("cTP").value = calc.tp || "";
   document.getElementById("sPrice").value = calc.sPrice;
   document.getElementById("buyRows").innerHTML = calc.rows.map((r, i) => `
     <div class="buyRow">
@@ -206,6 +218,11 @@ function computeCalc(){
       document.getElementById("rNote").innerHTML = `<span class="warnc">⚠️ Check the zeros! Your average ${fmtPrice(P.avg)} is about ${P.avg > ref ? Math.round(P.avg/ref) + "× higher" : Math.round(ref/P.avg) + "× lower"} than today's price ${fmtPrice(ref)}. Copy the price exactly from your exchange (e.g. 0.03486, not 0.3486).</span>`;
     }
   }
+
+  // Stop-loss / target hints (distance from my average)
+  const slv = num(calc.sl), tpv = num(calc.tp);
+  document.getElementById("cSLh").innerHTML = slv && P.avg ? (slv >= P.avg ? `<span class="warnc">Stop-loss should be below your average (${fmtPrice(P.avg)}).</span>` : `${fmtPct((slv/P.avg-1)*100, 1)} from your average · you'd lose about ${fmtUsd(P.qty*(P.avg - slv))}`) : "";
+  document.getElementById("cTPh").innerHTML = tpv && P.avg ? (tpv <= P.avg ? `<span class="warnc">Target should be above your average (${fmtPrice(P.avg)}).</span>` : `${fmtPct((tpv/P.avg-1)*100, 1)} from your average · profit about ${fmtUsd(P.qty*(tpv - P.avg))}${slv && slv < P.avg ? ` · reward ${((tpv-P.avg)/(P.avg-slv)).toFixed(1)}× the risk` : ""}`) : "";
 
   // By exchange
   const exKeys = Object.keys(P.byEx), exBox = document.getElementById("exBox");
