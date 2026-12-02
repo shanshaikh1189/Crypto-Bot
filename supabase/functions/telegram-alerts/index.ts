@@ -172,6 +172,18 @@ async function run(cfg: Cfg, opts: { test?: boolean; summary?: boolean }) {
     const kb = `mc:${s}:abovebe`, above = t.price >= h.be;
     if (state[kb] === false && above) msgs.push(`✅ <b>${esc(s)} is back above your break-even</b> (${price(h.be)})\n${line}`);
     if (state[kb] !== above) setState(kb, above);
+    // My own stop-loss / target for this coin (set in the Calculator, step 4)
+    const sl = num(c.sl), tp = num(c.tp);
+    if (sl > 0) {
+      const k = `mc:${s}:sl:${sl}`;
+      if (t.price <= sl && !state[k]) { msgs.push(`🛑 <b>${esc(s)} hit your stop-loss ${price(sl)}</b>\nPrice now ${price(t.price)}.\n${line}\nYour plan says: sell now on your exchange. Small loss now beats a big loss later.`); setState(k, now); }
+      else if (t.price > sl * 1.02 && state[k]) setState(k, null);
+    }
+    if (tp > 0) {
+      const k = `mc:${s}:tp:${tp}`;
+      if (t.price >= tp && !state[k]) { msgs.push(`🎯 <b>${esc(s)} reached your target ${price(tp)}</b>\nPrice now ${price(t.price)}.\n${line}\nYour plan says: take profit (sell all or half) on your exchange.`); setState(k, now); }
+      else if (t.price < tp * 0.98 && state[k]) setState(k, null);
+    }
     const kd = `mc:${s}:down20`;
     if (plp <= -20 && !state[kd]) { msgs.push(`⚠️ <b>${esc(s)} is ${pct(plp)} below what you paid</b>\n${line}\nTake a breath and re-check the coin in the app before doing anything.`); setState(kd, now); }
     else if (plp > -15 && state[kd]) setState(kd, null);
